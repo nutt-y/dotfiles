@@ -58,6 +58,11 @@
         mode: "0755"
         remote_src: true
 
+    - name: Remove lazygit from ~/.local/bin
+      ansible.builtin.file:
+        path: "{{ home_dir }}/.local/bin/lazygit"
+        state: absent
+
 - name: Install Opencode
   become_user: "{{ user_name }}"
   ansible.builtin.shell: |
