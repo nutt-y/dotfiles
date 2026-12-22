@@ -30,7 +30,6 @@
       - fzf
       - restic
       - fd-find
-      - lazygit
       - duf
       - bat
       - stow
@@ -40,5 +39,4 @@
       - python3-passlib
       - zoxide
       - cmatrix
-      - lazygit
     state: latest

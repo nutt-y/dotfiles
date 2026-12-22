@@ -1,5 +1,5 @@
 ---
-# Fedora keeps its native dnf/COPR packages for lazygit, yazi, duf and
+# Fedora keeps its native dnf/COPR packages for yazi, duf and
 # cmatrix (see the packages role); the tools below have no dnf package.
 - name: Install vicinae (Fedora)
   block:
@@ -41,6 +41,22 @@
     cd /tmp && curl -L https://github.com/eza-community/eza/releases/latest/download/eza_{{ arch }}-unknown-linux-gnu.tar.gz | tar xz
     chmod +x eza
     mv eza /usr/local/bin/eza
+
+- name: Lazygit
+  block:
+    - name: Install lazygit
+      become_user: "{{ user_name }}"
+      ansible.builtin.shell: |
+        curl -fsSL https://raw.githubusercontent.com/jesseduffield/lazygit/HEAD/install.sh | sh
+      environment:
+        HOME: "{{ home_dir }}"
+
+    - name: Copy lazygit to /usr/local/bin
+      ansible.builtin.copy:
+        src: "{{ home_dir }}/.local/bin/lazygit"
+        dest: /usr/local/bin/lazygit
+        mode: "0755"
+        remote_src: true
 
 - name: Install Opencode
   become_user: "{{ user_name }}"
