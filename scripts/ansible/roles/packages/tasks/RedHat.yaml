@@ -12,11 +12,6 @@
 
 - name: Enable COPR Repos
   block:
-    - name: Enable COPR for lazygit
-      community.general.copr:
-        state: enabled
-        name: dejan/lazygit
-
     - name: Enable COPR for yazi
       community.general.copr:
         state: enabled
@@ -45,4 +40,5 @@
       - python3-passlib
       - zoxide
       - cmatrix
+      - lazygit
     state: latest
