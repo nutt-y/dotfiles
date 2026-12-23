@@ -25,6 +25,15 @@ const vec4  BLINK_EASE     = vec4(0.42, 0.00, 0.58, 1.00);
 // `.cursor-block-outline-style { border-width: 1px; }`
 const float OUTLINE_WIDTH  = 1.0;
 
+// --- Ghost trail (not in VS Code) -------------------------------------------
+// Distances are in cursor heights (about one line, or two columns).
+const float TRAIL_MIN_JUMP   = 20.0;  // only jumps at least this long
+const float TRAIL_MAX_LENGTH = 8.0;   // cap on the visible tail
+const float TRAIL_DURATION   = 0.200; // must exceed CARET_DURATION
+const float TRAIL_OPACITY    = 0.40;  // faint tail; 0.0 disables it
+const float SMEAR_OPACITY    = 0.60;  // extra solidity near the cursor; 0.0 disables it
+const float SMEAR_TAPER      = 0.25;  // tail thickness relative to the cursor (1.0 = no taper)
+
 // --- CSS cubic-bezier -------------------------------------------------------
 
 float bezier1D(float t, float a, float b) {
@@ -75,6 +84,36 @@ float coverage(vec2 p, vec4 r) {
     return c.x * c.y;
 }
 
+// Restrict the interval s = (lo, hi) to where a <= s * b.
+vec2 clipInterval(vec2 s, float a, float b) {
+    if (abs(b) < 1e-4) return a <= 0.0 ? s : vec2(1.0, 0.0);
+    if (b > 0.0) s.x = max(s.x, a / b); else s.y = min(s.y, a / b);
+    return s;
+}
+
+// Opacity at p of a box swept from centre `tail` to centre `head`, growing
+// from SMEAR_TAPER to full size: near solid at the head, faint at the tail.
+float smearTrail(vec2 p, vec2 tail, vec2 head, vec2 size) {
+    vec2 v = head - tail;
+    float len = length(v);
+    if (len < 0.5) return 0.0;
+
+    vec2 q = p - tail;
+    vec2 h0 = 0.5 * size * SMEAR_TAPER; // half size at the tail
+    vec2 dh = 0.5 * size - h0;          // growth towards the head
+
+    // |q - s * v| <= h0 + s * dh on both axes
+    vec2 s = vec2(0.0, 1.0);
+    s = clipInterval(s,  q.x - h0.x,  v.x + dh.x);
+    s = clipInterval(s, -q.x - h0.x, -v.x + dh.x);
+    s = clipInterval(s,  q.y - h0.y,  v.y + dh.y);
+    s = clipInterval(s, -q.y - h0.y, -v.y + dh.y);
+    if (s.y <= s.x) return 0.0;
+
+    float edge = clamp((s.y - s.x) * len, 0.0, 1.0);
+    return edge * min(TRAIL_OPACITY * s.y + SMEAR_OPACITY * s.y * s.y * s.y, 1.0);
+}
+
 vec4 sampleScreen(vec2 p) {
     return texture(iChannel0, p / iResolution.xy);
 }
@@ -103,6 +142,27 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
     if (iCurrentCursorStyle == CURSORSTYLE_BLOCK_HOLLOW) {
         cov -= coverage(fragCoord, rect + vec4(OUTLINE_WIDTH, OUTLINE_WIDTH, -OUTLINE_WIDTH, -OUTLINE_WIDTH));
     }
+
+    // --- ghost trail on very big jumps --------------------------------------
+    float unit = max(iCurrentCursor.z, iCurrentCursor.w);
+    float trailTime = (iTime - iTimeCursorChange) / TRAIL_DURATION;
+    if (trailTime < 1.0 && distance(from.xy, iCurrentCursor.xy) >= TRAIL_MIN_JUMP * unit) {
+        vec2 tailPos = mix(from.xy, iCurrentCursor.xy, cubicBezier(clamp(trailTime, 0.0, 1.0), CARET_EASE));
+        vec2 lag = tailPos - animated.xy;
+        lag *= min(1.0, TRAIL_MAX_LENGTH * unit / max(length(lag), 1e-4));
+
+        vec2 head = 0.5 * (rect.xy + rect.zw);
+        float trail = 0.0;
+        for (int i = 0; i < 4; i++) { // 2x2 samples to smooth slanted edges
+            vec2 offset = vec2(float(i % 2), float(i / 2)) * 0.5 - 0.25;
+            trail += 0.25 * smearTrail(fragCoord + offset, head + lag, head, animated.zw);
+        }
+        // Filled cursors are drawn on top; only a hollow one needs a clear inside.
+        if (iCurrentCursorStyle == CURSORSTYLE_BLOCK_HOLLOW) trail *= 1.0 - coverage(fragCoord, rect);
+        base = mix(base, vec4(mix(fromColor, iCurrentCursorColor.rgb, e), 1.0), trail);
+        fragColor = base;
+    }
+
     if (cov <= 0.0) return;
 
     // --- smooth blink -------------------------------------------------------
