@@ -3,7 +3,12 @@ font-style = "Medium"
 font-size = 13
 adjust-cell-height = 4
 
-cursor-invert-fg-bg
+# Native cursor is hidden; shaders/cursor-vscode.glsl draws it instead.
+# Cursor takes the colour of the text under it (like cursor-invert-fg-bg).
+# cursor-text must stay cell-foreground so the shader can see the glyph.
+cursor-opacity = 0
+cursor-color = cell-foreground
+cursor-text = cell-foreground
 
 theme = TokyoNight Night
 
@@ -25,4 +30,5 @@ term = xterm-256color
 
 # custom-shader=./shaders/crt.glsl
 # custom-shader=./shaders/tft.glsl
-custom-shader=./shaders/cursor-animation.glsl
+# custom-shader=./shaders/cursor-animation.glsl
+custom-shader=./shaders/cursor-vscode.glsl
